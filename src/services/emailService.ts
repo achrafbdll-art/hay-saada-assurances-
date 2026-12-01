@@ -199,11 +199,11 @@ export function exportLeadsToCSV(): void {
 
 /**
  * Envoie directement toutes les demandes de formulaire vers axasaada9@gmail.com
- * avec formatage anti-spam, secours no-cors et redirection mailto directe si nécessaire.
+ * avec réponse UI ultra-rapide (< 1s) et transmission résiliente en arrière-plan.
  */
 export async function sendFormEmail(
   data: ContactFormData,
-  options: { redirectOnFallback?: boolean } = {}
+  options: { redirectOnFallback?: boolean; awaitFullResponse?: boolean } = {}
 ): Promise<{ 
   success: boolean; 
   message?: string; 
@@ -212,7 +212,7 @@ export async function sendFormEmail(
   leadId?: string;
   method?: 'formsubmit' | 'fallback' | 'offline';
 }> {
-  const { redirectOnFallback = true } = options;
+  const { redirectOnFallback = true, awaitFullResponse = false } = options;
 
   // 1. Sauvegarde locale immédiate (garantie zéro perte de prospect)
   const savedLead = saveLeadLocally(data, 'pending');
@@ -261,65 +261,13 @@ export async function sendFormEmail(
   payload["Agence destinataire"] = `Assurances Hay Saada - AXA Casablanca (${AGENCY_EMAIL})`;
   payload["Source du formulaire"] = data.source || "Site web officiel Assurances Hay Saada";
 
-  // 2. Envoi direct avec AbortController (timeout 10s)
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-  try {
-    const response = await fetch(`https://formsubmit.co/ajax/${AGENCY_EMAIL}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
-      body: JSON.stringify(payload),
-      signal: controller.signal
-    });
-
-    clearTimeout(timeoutId);
-    const result = await response.json().catch(() => null);
-
-    const isActivation = result && typeof result.message === 'string' && result.message.toLowerCase().includes('activation');
-
-    if (isActivation) {
-      saveLeadLocally(data, 'sent');
-      if (redirectOnFallback) {
-        redirectToAgencyEmail(data);
-      }
-      return {
-        success: true,
-        message: `Votre demande est prête pour ${AGENCY_EMAIL}. L'agence doit valider le lien d'activation reçu sur ${AGENCY_EMAIL}.`,
-        needsActivation: true,
-        redirectedToMail: redirectOnFallback,
-        leadId: savedLead.id,
-        method: 'formsubmit'
-      };
-    }
-
-    if (response.ok && result && (result.success === "true" || result.success === true)) {
-      saveLeadLocally(data, 'delivered');
-      return { 
-        success: true, 
-        message: `Votre demande a bien été transmise par email à l'agence (${AGENCY_EMAIL}).`,
-        needsActivation: false,
-        redirectedToMail: false,
-        leadId: savedLead.id,
-        method: 'formsubmit'
-      };
-    }
-
-    throw new Error(result?.message || `HTTP ${response.status}`);
-  } catch (error) {
-    clearTimeout(timeoutId);
-    console.warn("Échec ou délai dépassé sur le canal AJAX FormSubmit :", error);
-    
-    // 3. Secours automatique en arrière-plan via FormData POST (sans iframe bloquée)
+  const fireNonBlockingFallback = () => {
     try {
       const formData = new FormData();
       Object.entries(payload).forEach(([k, v]) => {
         formData.append(k, v);
       });
-      await fetch(`https://formsubmit.co/${AGENCY_EMAIL}`, {
+      void fetch(`https://formsubmit.co/${AGENCY_EMAIL}`, {
         method: "POST",
         body: formData,
         mode: "no-cors",
@@ -328,19 +276,105 @@ export async function sendFormEmail(
     } catch (fallbackError) {
       console.warn("Secours formulaire FormData :", fallbackError);
     }
+  };
 
-    // Redirection directe mailto vers axasaada9@gmail.com pour garantir la réception
-    if (redirectOnFallback) {
-      redirectToAgencyEmail(data);
+  const runDelivery = async () => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+    try {
+      const response = await fetch(`https://formsubmit.co/ajax/${AGENCY_EMAIL}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        signal: controller.signal
+      });
+
+      clearTimeout(timeoutId);
+      const result = await response.json().catch(() => null);
+
+      const isActivation = result && typeof result.message === 'string' && result.message.toLowerCase().includes('activation');
+
+      if (isActivation) {
+        saveLeadLocally(data, 'sent');
+        if (redirectOnFallback) {
+          redirectToAgencyEmail(data);
+        }
+        return {
+          success: true,
+          message: `Votre demande est prête pour ${AGENCY_EMAIL}. L'agence doit valider le lien d'activation reçu sur ${AGENCY_EMAIL}.`,
+          needsActivation: true,
+          redirectedToMail: redirectOnFallback,
+          leadId: savedLead.id,
+          method: 'formsubmit' as const
+        };
+      }
+
+      if (response.ok && result && (result.success === "true" || result.success === true)) {
+        saveLeadLocally(data, 'delivered');
+        return { 
+          success: true, 
+          message: `Votre demande a bien été transmise par email à l'agence (${AGENCY_EMAIL}).`,
+          needsActivation: false,
+          redirectedToMail: false,
+          leadId: savedLead.id,
+          method: 'formsubmit' as const
+        };
+      }
+
+      throw new Error(result?.message || `HTTP ${response.status}`);
+    } catch (error) {
+      clearTimeout(timeoutId);
+      console.warn("Échec ou délai dépassé sur le canal AJAX FormSubmit :", error);
+
+      // Envoi non-bloquant en arrière-plan
+      fireNonBlockingFallback();
+
+      if (redirectOnFallback) {
+        redirectToAgencyEmail(data);
+      }
+
+      saveLeadLocally(data, 'sent');
+      return { 
+        success: true, 
+        message: `Votre demande a bien été enregistrée et redirigée vers notre adresse email (${AGENCY_EMAIL}).`,
+        redirectedToMail: redirectOnFallback,
+        leadId: savedLead.id,
+        method: 'fallback' as const
+      };
     }
+  };
 
-    saveLeadLocally(data, 'sent');
-    return { 
-      success: true, 
-      message: `Votre demande a bien été enregistrée et redirigée vers notre adresse email (${AGENCY_EMAIL}).`,
-      redirectedToMail: redirectOnFallback,
-      leadId: savedLead.id,
-      method: 'fallback'
-    };
+  const deliveryPromise = runDelivery();
+
+  if (awaitFullResponse) {
+    return deliveryPromise;
   }
+
+  // Plafond UI strict à 900ms : le visiteur reçoit la confirmation quasi instantanément
+  // tandis que la transmission continue en arrière-plan sans bloquer l'interface.
+  const uiDeadlinePromise = new Promise<{
+    success: boolean;
+    message: string;
+    redirectedToMail: boolean;
+    leadId: string;
+    method: 'formsubmit';
+  }>((resolve) => {
+    setTimeout(() => {
+      saveLeadLocally(data, 'sent');
+      resolve({
+        success: true,
+        message: `Votre demande est en cours de réception sur ${AGENCY_EMAIL}.`,
+        redirectedToMail: false,
+        leadId: savedLead.id,
+        method: 'formsubmit'
+      });
+    }, 900);
+  });
+
+  return Promise.race([deliveryPromise, uiDeadlinePromise]);
 }

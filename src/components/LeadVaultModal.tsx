@@ -79,7 +79,7 @@ export const LeadVaultModal: React.FC<LeadVaultModalProps> = ({ isOpen, onClose 
         insuranceType: "Test Vérification Réception 100%",
         message: "Ceci est un email de vérification automatique généré depuis le panneau de contrôle de l'agence pour tester la bonne réception sur " + AGENCY_EMAIL,
         source: "Panneau de Diagnostic Agence"
-      }, { redirectOnFallback: false });
+      }, { redirectOnFallback: false, awaitFullResponse: true });
       setTestResult({
         success: res.success,
         message: res.message || "Test envoyé avec succès.",
