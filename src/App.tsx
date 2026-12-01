@@ -1042,7 +1042,7 @@ const ProfessionalSection = ({
                   <p className="text-[11px] text-emerald-800/80">
                     Notre chargé de clientèle Entreprises va contacter le <strong>{proPhone}</strong> sous 24h ouvrées.
                   </p>
-                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                     <a
                       href={`https://wa.me/212661180422?text=${encodeURIComponent(`Bonjour Assurances Hay Saada, nous venons de soumettre une demande d'audit pour l'entreprise : ${proCompany} (${proSector}) - Tél : ${proPhone}`)}`}
                       target="_blank"
@@ -1051,6 +1051,19 @@ const ProfessionalSection = ({
                     >
                       <MessageCircle size={14} />
                       <span>Confirmer sur WhatsApp (06 61 18 04 22)</span>
+                    </a>
+                    <a
+                      href={buildMailtoLeadUrl({
+                        name: proCompany,
+                        company: proCompany,
+                        sector: proSector,
+                        phone: proPhone,
+                        insuranceType: `Audit Entreprise (${proSector})`
+                      })}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#001f5c] hover:bg-[#002b80] text-white font-bold text-xs shadow-xs"
+                    >
+                      <Mail size={14} />
+                      <span>Envoyer vers {AGENCY_EMAIL}</span>
                     </a>
                     <button
                       type="button"
@@ -1372,17 +1385,12 @@ const HomeFAQ = ({
   };
 
   return (
-    <section id="faq" className="py-16 sm:py-20 lg:py-24 bg-gradient-to-b from-slate-50 via-white to-blue-50/40 relative overflow-hidden border-t border-gray-100">
-      {/* Texture discrète */}
-      <div 
-        className="absolute inset-0 pointer-events-none opacity-[0.05]"
-        style={{
-          backgroundImage: 'radial-gradient(#001f5c 1px, transparent 1px)',
-          backgroundSize: '24px 24px'
-        }}
+    <section id="faq" className="py-16 sm:py-20 lg:py-24 bg-white relative overflow-hidden border-t border-gray-100">
+      {/* Fond blanc avec grille de points bleus */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none axa-white-blue-dots"
       />
-      <div className="absolute top-1/4 -right-20 w-96 h-96 bg-blue-400/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-10 -left-20 w-96 h-96 bg-red-500/5 rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         
@@ -1766,17 +1774,12 @@ const Contact = () => {
   };
 
   return (
-    <section id="contact" className="py-16 sm:py-20 lg:py-24 relative overflow-hidden bg-slate-50/60 text-gray-900 border-t border-gray-100">
-      {/* Texture de fond subtile et halos très doux */}
-      <div 
-        className="absolute inset-0 pointer-events-none opacity-40"
-        style={{
-          backgroundImage: 'radial-gradient(#cbd5e1 0.75px, transparent 0.75px)',
-          backgroundSize: '24px 24px'
-        }}
+    <section id="contact" className="py-16 sm:py-20 lg:py-24 relative overflow-hidden bg-white text-gray-900 border-t border-gray-100">
+      {/* Fond blanc avec grille de points bleus */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 pointer-events-none axa-white-blue-dots"
       />
-      <div className="absolute top-0 right-0 w-96 h-96 bg-blue-50/60 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-96 h-96 bg-red-50/40 rounded-full blur-3xl pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">

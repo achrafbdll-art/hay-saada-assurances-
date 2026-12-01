@@ -43,6 +43,14 @@
     opacity: 0.05;
   }
 
+  .axa-white-blue-dots {
+    background-image: radial-gradient(circle, rgba(0, 51, 153, 0.12) 1.25px, transparent 1.25px);
+    background-size: 28px 28px;
+    background-position: center top;
+    -webkit-mask-image: radial-gradient(ellipse 92% 88% at 60% 45%, rgba(0, 0, 0, 1) 40%, rgba(0, 0, 0, 0.15) 100%);
+    mask-image: radial-gradient(ellipse 92% 88% at 60% 45%, rgba(0, 0, 0, 1) 40%, rgba(0, 0, 0, 0.15) 100%);
+  }
+
   .axa-blue-bg-pattern {
     background: 
       radial-gradient(circle at 10% 20%, rgba(0, 102, 255, 0.12) 0%, transparent 40%),

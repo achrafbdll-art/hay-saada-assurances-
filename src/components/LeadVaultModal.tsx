@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { 
   AGENCY_EMAIL, 
-  BACKUP_EMAIL, 
   getStoredLeads, 
   removeStoredLead, 
   clearAllStoredLeads, 
@@ -80,7 +79,7 @@ export const LeadVaultModal: React.FC<LeadVaultModalProps> = ({ isOpen, onClose 
         insuranceType: "Test Vérification Réception 100%",
         message: "Ceci est un email de vérification automatique généré depuis le panneau de contrôle de l'agence pour tester la bonne réception sur " + AGENCY_EMAIL,
         source: "Panneau de Diagnostic Agence"
-      });
+      }, { redirectOnFallback: false });
       setTestResult({
         success: res.success,
         message: res.message || "Test envoyé avec succès.",
@@ -174,13 +173,10 @@ export const LeadVaultModal: React.FC<LeadVaultModalProps> = ({ isOpen, onClose 
           {/* BANDEAU RECAPITULATIF ADRESSES */}
           <div className="bg-blue-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Adresses de réception officielles</p>
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">Adresse de réception officielle unique</p>
               <div className="flex flex-wrap items-center gap-2 mt-1">
                 <span className="font-black text-[#001f5c] text-sm bg-white px-3 py-1 rounded-lg border border-blue-200 shadow-2xs">
-                  🎯 Principale : <strong className="text-[#002b80] underline">{AGENCY_EMAIL}</strong>
-                </span>
-                <span className="font-bold text-gray-600 text-xs bg-white/70 px-2.5 py-1 rounded-lg border border-gray-200">
-                  Copie miroir : {BACKUP_EMAIL}
+                  🎯 Redirection directe : <strong className="text-[#002b80] underline">{AGENCY_EMAIL}</strong>
                 </span>
               </div>
             </div>
@@ -464,8 +460,8 @@ export const LeadVaultModal: React.FC<LeadVaultModalProps> = ({ isOpen, onClose 
                   Le site web Assurances Hay Saada intègre désormais une architecture à 4 niveaux de sécurité :
                 </p>
                 <ul className="space-y-2 list-disc list-inside text-gray-600">
-                  <li><strong>Canal 1 (Email Automatique) :</strong> Envoi instantané au format tableau récapitulatif vers {AGENCY_EMAIL}.</li>
-                  <li><strong>Canal 2 (Redondance miroir) :</strong> Copie miroir vers {BACKUP_EMAIL}.</li>
+                  <li><strong>Canal 1 (Email Automatique) :</strong> Envoi instantané au format tableau récapitulatif directement vers {AGENCY_EMAIL}.</li>
+                  <li><strong>Canal 2 (Redirection Mailto Directe) :</strong> Ouverture automatique d'un email pré-rempli vers {AGENCY_EMAIL} si la messagerie de secours est requise.</li>
                   <li><strong>Canal 3 (WhatsApp Direct 1-Clic) :</strong> Bouton vert immédiat proposé au client pré-rempli avec l'ensemble de ses coordonnées (06 61 18 04 22).</li>
                   <li><strong>Canal 4 (Sauvegarde Locale Coffre-fort) :</strong> Chaque prospect est sauvegardé dans la mémoire locale de ce panneau pour être consulté, appelé ou exporté sur Excel à tout moment.</li>
                 </ul>

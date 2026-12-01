@@ -12,7 +12,7 @@ export interface ContactFormData {
 }
 
 export const AGENCY_EMAIL = "axasaada9@gmail.com";
-export const BACKUP_EMAIL = "axa.saada9@gmail.com";
+export const BACKUP_EMAIL = AGENCY_EMAIL;
 export const AGENCY_WHATSAPP = "212661180422";
 export const AGENCY_PHONE_FORMATTED = "06 61 18 04 22";
 
@@ -144,6 +144,24 @@ export function buildMailtoLeadUrl(data: ContactFormData): string {
 }
 
 /**
+ * Redirige directement vers la messagerie du visiteur pré-remplie à destination de axasaada9@gmail.com
+ */
+export function redirectToAgencyEmail(data: ContactFormData): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const mailtoUrl = buildMailtoLeadUrl(data);
+    const link = document.createElement('a');
+    link.href = mailtoUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (err) {
+    console.warn("Redirection mailto impossible :", err);
+  }
+}
+
+/**
  * Exporte tous les prospects stockés au format CSV (Excel)
  */
 export function exportLeadsToCSV(): void {
@@ -180,17 +198,23 @@ export function exportLeadsToCSV(): void {
 }
 
 /**
- * Envoie de façon optimisée, ultra-rapide et multi-canale toutes les demandes de formulaire
- * directement à axasaada9@gmail.com avec copie de secours et formatage anti-spam.
+ * Envoie directement toutes les demandes de formulaire vers axasaada9@gmail.com
+ * avec formatage anti-spam, secours no-cors et redirection mailto directe si nécessaire.
  */
-export async function sendFormEmail(data: ContactFormData): Promise<{ 
+export async function sendFormEmail(
+  data: ContactFormData,
+  options: { redirectOnFallback?: boolean } = {}
+): Promise<{ 
   success: boolean; 
   message?: string; 
   needsActivation?: boolean;
+  redirectedToMail?: boolean;
   leadId?: string;
   method?: 'formsubmit' | 'fallback' | 'offline';
 }> {
-  // 1. Sauvegarde locale immédiate (garantie 100% zéro perte de prospect)
+  const { redirectOnFallback = true } = options;
+
+  // 1. Sauvegarde locale immédiate (garantie zéro perte de prospect)
   const savedLead = saveLeadLocally(data, 'pending');
 
   const defaultSubject = data.company 
@@ -207,7 +231,6 @@ export async function sendFormEmail(data: ContactFormData): Promise<{
     _subject: data.subject || defaultSubject,
     _captcha: "false",
     _template: "table",
-    _cc: BACKUP_EMAIL, // Double routage pour garantir la réception
     "Type de demande": "Formulaire de contact / Inscription",
     "Nom complet": data.name,
     "Téléphone": data.phone,
@@ -238,9 +261,9 @@ export async function sendFormEmail(data: ContactFormData): Promise<{
   payload["Agence destinataire"] = `Assurances Hay Saada - AXA Casablanca (${AGENCY_EMAIL})`;
   payload["Source du formulaire"] = data.source || "Site web officiel Assurances Hay Saada";
 
-  // 2. Envoi avec AbortController (timeout de 4 secondes pour éviter tout blocage du visiteur)
+  // 2. Envoi direct avec AbortController (timeout 10s)
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 4000);
+  const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
     const response = await fetch(`https://formsubmit.co/ajax/${AGENCY_EMAIL}`, {
@@ -258,79 +281,64 @@ export async function sendFormEmail(data: ContactFormData): Promise<{
 
     const isActivation = result && typeof result.message === 'string' && result.message.toLowerCase().includes('activation');
 
-    if (response.ok || (result && (result.success === "true" || result.success === true))) {
+    if (isActivation) {
+      saveLeadLocally(data, 'sent');
+      if (redirectOnFallback) {
+        redirectToAgencyEmail(data);
+      }
+      return {
+        success: true,
+        message: `Votre demande est prête pour ${AGENCY_EMAIL}. L'agence doit valider le lien d'activation reçu sur ${AGENCY_EMAIL}.`,
+        needsActivation: true,
+        redirectedToMail: redirectOnFallback,
+        leadId: savedLead.id,
+        method: 'formsubmit'
+      };
+    }
+
+    if (response.ok && result && (result.success === "true" || result.success === true)) {
       saveLeadLocally(data, 'delivered');
       return { 
         success: true, 
         message: `Votre demande a bien été transmise par email à l'agence (${AGENCY_EMAIL}).`,
         needsActivation: false,
+        redirectedToMail: false,
         leadId: savedLead.id,
         method: 'formsubmit'
       };
     }
 
-    if (isActivation) {
-      saveLeadLocally(data, 'sent');
-      return {
-        success: true,
-        message: `Votre demande est enregistrée. L'agence doit valider le lien d'activation reçu sur ${AGENCY_EMAIL}.`,
-        needsActivation: true,
-        leadId: savedLead.id,
-        method: 'formsubmit'
-      };
-    }
-
-    // Réponse alternative du service
-    saveLeadLocally(data, 'delivered');
-    return { 
-      success: true, 
-      message: `Demande transmise avec succès à ${AGENCY_EMAIL}.`,
-      leadId: savedLead.id,
-      method: 'formsubmit'
-    };
+    throw new Error(result?.message || `HTTP ${response.status}`);
   } catch (error) {
     clearTimeout(timeoutId);
     console.warn("Échec ou délai dépassé sur le canal AJAX FormSubmit :", error);
     
-    // 3. Secours automatique en arrière-plan via un formulaire silencieux (ne bloque pas le visiteur)
+    // 3. Secours automatique en arrière-plan via FormData POST (sans iframe bloquée)
     try {
-      if (typeof document !== 'undefined') {
-        const hiddenForm = document.createElement('form');
-        hiddenForm.action = `https://formsubmit.co/${AGENCY_EMAIL}`;
-        hiddenForm.method = 'POST';
-        hiddenForm.target = 'axa_hidden_submission_frame';
-        hiddenForm.style.display = 'none';
-
-        Object.entries(payload).forEach(([k, v]) => {
-          const input = document.createElement('input');
-          input.type = 'hidden';
-          input.name = k;
-          input.value = v;
-          hiddenForm.appendChild(input);
-        });
-
-        // Iframe cachée si non existante
-        if (!document.getElementById('axa_hidden_submission_frame')) {
-          const iframe = document.createElement('iframe');
-          iframe.id = 'axa_hidden_submission_frame';
-          iframe.name = 'axa_hidden_submission_frame';
-          iframe.style.display = 'none';
-          document.body.appendChild(iframe);
-        }
-
-        document.body.appendChild(hiddenForm);
-        hiddenForm.submit();
-        setTimeout(() => hiddenForm.remove(), 2000);
-      }
+      const formData = new FormData();
+      Object.entries(payload).forEach(([k, v]) => {
+        formData.append(k, v);
+      });
+      await fetch(`https://formsubmit.co/${AGENCY_EMAIL}`, {
+        method: "POST",
+        body: formData,
+        mode: "no-cors",
+        keepalive: true
+      }).catch(() => undefined);
     } catch (fallbackError) {
-      console.warn("Secours formulaire masqué :", fallbackError);
+      console.warn("Secours formulaire FormData :", fallbackError);
     }
 
-    // Marquer comme sauvegardé localement avec succès
+    // Redirection directe mailto vers axasaada9@gmail.com pour garantir la réception
+    if (redirectOnFallback) {
+      redirectToAgencyEmail(data);
+    }
+
     saveLeadLocally(data, 'sent');
     return { 
       success: true, 
-      message: `Votre demande a bien été enregistrée et transmise à notre agence (${AGENCY_EMAIL}).`,
+      message: `Votre demande a bien été enregistrée et redirigée vers notre adresse email (${AGENCY_EMAIL}).`,
+      redirectedToMail: redirectOnFallback,
       leadId: savedLead.id,
       method: 'fallback'
     };
